@@ -80,8 +80,8 @@ class DenseEmbeddingIndex:
 
         if t.ndim > 1:
             t = t.squeeze()
-        if t.ndim == 0 and self.dim == 1:
-            t = t.reshape(1)
+            if t.ndim == 0 and self.dim == 1:
+                t = t.reshape(1)
         if t.ndim != 1 or t.shape[0] != self.dim:
             raise ValueError(f"Expected embedding vector of dimension ({self.dim},), got shape {tuple(t.shape)}")
         if not bool(torch.isfinite(t).all()):
@@ -135,9 +135,14 @@ class DenseEmbeddingIndex:
             deduped: Dict[str, tuple[RetrievalDocument, torch.Tensor]] = {}
             for doc, vec in prepared:
                 deduped[doc.doc_id] = (doc, vec)
-            for doc_id in deduped:
-                if doc_id in self.documents:
-                    self.remove_document(doc_id)
+
+            if self.doc_ids and any(doc_id in self.documents for doc_id in deduped):
+                keep_indices = [idx for idx, existing_id in enumerate(self.doc_ids) if existing_id not in deduped]
+                for doc_id in deduped:
+                    self.documents.pop(doc_id, None)
+                self.doc_ids = [self.doc_ids[idx] for idx in keep_indices]
+                if self.embedding_matrix is not None:
+                    self.embedding_matrix = self.embedding_matrix[keep_indices] if keep_indices else None
 
             new_vecs = []
             for doc_id, (doc, vec) in deduped.items():

@@ -55,25 +55,26 @@ class LiveKnowledgeService:
                     sha256_hash = item["sha256_hash"]
                     text = item["text"]
                     url = item["url"]
-                except (json.JSONDecodeError, KeyError, TypeError) as exc:
-                    logger.warning(
-                        f"Skipping malformed corpus record on line {line_number} of {self.corpus_path}: {exc}"
+                    if not (isinstance(sha256_hash, str) and isinstance(text, str) and isinstance(url, str)):
+                        raise TypeError("sha256_hash, text, and url must be strings.")
+                    document = RetrievalDocument(
+                        doc_id=sha256_hash,
+                        text=text,
+                        url=url,
+                        metadata={"sha256_hash": sha256_hash},
                     )
-                    continue
-                document = RetrievalDocument(
-                    doc_id=sha256_hash,
-                    text=text,
-                    url=url,
-                    metadata={"sha256_hash": sha256_hash},
-                )
-                self.curation.process_document(
-                    ScrapedDocumentSchema(
+                    scraped = ScrapedDocumentSchema(
                         url=url,
                         raw_html=text,
                         clean_markdown=text,
                         sha256_hash=sha256_hash,
                     )
-                )
+                except (json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
+                    logger.warning(
+                        f"Skipping malformed corpus record on line {line_number} of {self.corpus_path}: {exc}"
+                    )
+                    continue
+                self.curation.process_document(scraped)
                 self.retriever.add_document(document)
                 self.replay_buffer.add_web_data([text])
                 loaded += 1

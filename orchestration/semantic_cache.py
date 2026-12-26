@@ -57,8 +57,11 @@ class SemanticCache:
             vec = torch.tensor(vec, dtype=torch.float32)
         else:
             vec = vec.detach().to(dtype=torch.float32, device="cpu")
-        vec = vec.reshape(-1)
-        if vec.numel() == 0 or not bool(torch.isfinite(vec).all()):
+        if vec.ndim > 1:
+            vec = vec.squeeze()
+            if vec.ndim == 0:
+                vec = vec.reshape(1)
+        if vec.ndim != 1 or vec.numel() == 0 or not bool(torch.isfinite(vec).all()):
             return None
         norm = torch.norm(vec, p=2)
         if norm > 1e-12:
@@ -87,6 +90,10 @@ class SemanticCache:
                 if not self.entries:
                     self.total_misses += 1
                     return None
+
+            if q_vec.shape != self.entries[0].embedding.shape:
+                self.total_misses += 1
+                return None
 
             cached_matrix = torch.stack([e.embedding for e in self.entries])
             similarities = torch.matmul(cached_matrix, q_vec)
@@ -129,6 +136,9 @@ class SemanticCache:
             if self.ttl_seconds is not None and self.entries:
                 now = time.monotonic()
                 self.entries = [e for e in self.entries if (now - e.timestamp) <= self.ttl_seconds]
+
+            if self.entries and q_vec.shape != self.entries[0].embedding.shape:
+                return False
 
             if len(self.entries) >= self.max_entries:
                 self.entries.pop(0)

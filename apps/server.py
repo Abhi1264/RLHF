@@ -83,12 +83,18 @@ def create_app(
     use_ollama_backend = is_default_app
 
     def promote_ollama_candidate(model_tag: str) -> int:
-        def _sync_orch(version: int) -> None:
-            orch.active_model = model_tag
+        return mgr.promote_candidate(
+            candidate_model=model_tag,
+            on_commit=sync_orchestrator_model(model_tag),
+        )
+
+    def sync_orchestrator_model(model: Any):
+        def _commit(version: int) -> None:
+            orch.active_model = model
             orch.model_version = version
             orch.semantic_cache.clear()
 
-        return mgr.promote_candidate(candidate_model=model_tag, on_commit=_sync_orch)
+        return _commit
 
     def submit_training_job() -> tuple[str, bool]:
         if worker is None or jobs is None:
@@ -282,12 +288,13 @@ def create_app(
                 force=req.force,
             )
             if report.get("status") == "PROMOTED":
-                mgr.promote_candidate(
+                await run_in_threadpool(
+                    mgr.promote_candidate,
                     candidate_model=orch.active_model,
                     new_version=orch.model_version,
                 )
             elif report.get("status") == "ROLLED_BACK":
-                mgr.rollback_to_anchor()
+                await run_in_threadpool(mgr.rollback_to_anchor)
             return report
         except Exception as e:
             raise HTTPException(status_code=500, detail=str(e)) from e
@@ -310,16 +317,11 @@ def create_app(
                 detail="No trained candidate model is available to promote.",
             )
         try:
-            def _sync_promote(version: int) -> None:
-                orch.active_model = cand
-                orch.model_version = version
-                orch.semantic_cache.clear()
-
             new_v = await run_in_threadpool(
                 mgr.promote_candidate,
                 candidate_model=cand,
                 new_version=req.version,
-                on_commit=_sync_promote,
+                on_commit=sync_orchestrator_model(cand),
             )
             return {
                 "status": "PROMOTED",
@@ -332,12 +334,10 @@ def create_app(
     @app.post("/models/rollback")
     async def rollback_model():
         try:
-            def _sync_rollback(version: int) -> None:
-                orch.active_model = mgr.anchor_model
-                orch.model_version = version
-                orch.semantic_cache.clear()
-
-            new_v = await run_in_threadpool(mgr.rollback_to_anchor, on_commit=_sync_rollback)
+            new_v = await run_in_threadpool(
+                mgr.rollback_to_anchor,
+                on_commit=sync_orchestrator_model(mgr.anchor_model),
+            )
             return {
                 "status": "ROLLED_BACK",
                 "model_version": new_v,

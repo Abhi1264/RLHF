@@ -210,6 +210,18 @@ class TestServingConcurrencyAndCache(unittest.TestCase):
         hit2 = one_d.lookup("hello")
         self.assertEqual(len(hit2[2]["evidence"]), 1)
 
+        # 2D non-vector embeddings and mismatched dimensions are rejected cleanly
+        bad_shape_cache = SemanticCache(embedder=lambda q: torch.ones((2, 3)))
+        self.assertFalse(bad_shape_cache.put("q", "resp"))
+        self.assertIsNone(bad_shape_cache.lookup("q"))
+
+        varying_cache = SemanticCache(
+            embedder=lambda q: torch.ones(2) if q == "a" else torch.ones(3)
+        )
+        self.assertTrue(varying_cache.put("a", "resp_a"))
+        self.assertFalse(varying_cache.put("b", "resp_b"))
+        self.assertIsNone(varying_cache.lookup("b"))
+
         # Monotonic TTL expiry
         ttl_cache = SemanticCache(ttl_seconds=0.05)
         self.assertTrue(ttl_cache.put("ephemeral", "value"))
@@ -233,6 +245,21 @@ class TestServingConcurrencyAndCache(unittest.TestCase):
         self.assertNotIn("bad", synced.documents)
         self.assertNotIn("bad", synced.bm25.documents)
         self.assertEqual(len(synced), 1)
+
+        # 2b. 0-D scalar rejected on dim=1, and batch add_documents overwrites existing IDs cleanly
+        one_dim = DenseEmbeddingIndex(dim=1)
+        with self.assertRaises(ValueError):
+            one_dim.add_document(RetrievalDocument(doc_id="s", text="s"), embedding=torch.tensor(1.0))
+        one_dim.add_documents(
+            [RetrievalDocument(doc_id="a", text="a"), RetrievalDocument(doc_id="b", text="b")],
+            embeddings=[[1.0], [-1.0]],
+        )
+        one_dim.add_documents(
+            [RetrievalDocument(doc_id="a", text="a_new"), RetrievalDocument(doc_id="c", text="c")],
+            embeddings=[[-1.0], [1.0]],
+        )
+        self.assertEqual(len(one_dim), 3)
+        self.assertEqual(one_dim.documents["a"].text, "a_new")
 
         # 3. Concurrent reads and writes produce zero race exceptions
         retriever = HybridRetriever()
@@ -271,7 +298,11 @@ class TestServingConcurrencyAndCache(unittest.TestCase):
             root = Path(tmpdir)
             corpus = root / "corpus.jsonl"
             valid = {"url": "https://example.org/ok", "text": "Valid curated document.", "sha256_hash": "hash-ok"}
-            corpus.write_text("{truncated json\n" + json.dumps(valid) + "\n", encoding="utf-8")
+            wrong_types = {"url": 123, "text": None, "sha256_hash": "bad"}
+            corpus.write_text(
+                "{truncated json\n" + json.dumps(wrong_types) + "\n" + json.dumps(valid) + "\n",
+                encoding="utf-8",
+            )
 
             retriever = HybridRetriever()
             service = LiveKnowledgeService(
