@@ -180,6 +180,37 @@ class TestCitationVerifierHardening(unittest.TestCase):
         self.assertEqual(self.verifier.verify_response(named_resp, ctx, {"A": ctx}).citation_precision, 1.0)
         self.assertEqual(self.verifier.verify_response(named_resp, ctx, {"Source B": ctx}).citation_precision, 0.0)
 
+    def test_decimals_lead_ins_and_sentence_scoped_negation(self):
+        # Decimal numbers must not split a cited sentence
+        dec_ctx = "The benchmark achieved 0.95 accuracy with 1.5x throughput."
+        dec_resp = "The benchmark achieved 0.95 accuracy with 1.5x throughput [1]."
+        dec_metrics = self.verifier.verify_response(dec_resp, dec_ctx, {"1": dec_ctx})
+        self.assertEqual(dec_metrics.factual_sentences, 1)
+        self.assertEqual(dec_metrics.citation_precision, 1.0)
+        self.assertEqual(dec_metrics.faithfulness_score, 1.0)
+
+        # Lead-ins must not hide hallucinated factual claims
+        lead_metrics = self.verifier.verify_response(
+            "In summary, give patients 500 mg every hour.",
+            "The standard adult dose is 5 mg once daily.",
+        )
+        self.assertEqual(lead_metrics.factual_sentences, 1)
+        self.assertEqual(lead_metrics.faithfulness_score, 0.0)
+
+        # Unrelated "not" in another context sentence must not invert a positive claim
+        multi_ctx = (
+            "LoRA freezes the original base linear weights. "
+            "It does not introduce inference latency after merging."
+        )
+        entailed, _ = self.verifier.check_entailment(
+            "LoRA freezes the original base linear weights.", multi_ctx
+        )
+        self.assertTrue(entailed)
+        contradicted, _ = self.verifier.check_entailment(
+            "LoRA introduces inference latency after merging.", multi_ctx
+        )
+        self.assertFalse(contradicted)
+
 
 class TestStatisticalReleaseGateFixes(unittest.TestCase):
     def setUp(self):
