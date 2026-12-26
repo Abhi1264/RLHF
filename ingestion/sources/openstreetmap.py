@@ -13,7 +13,7 @@ NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 OVERPASS_URL = "https://overpass-api.de/api/interpreter"
 USER_AGENT = "RLHF-Autonomous-Continual-Learning/1.0 (contact: info@local-rlhf-pipeline.org)"
 _OVERPASS_TAG_RE = re.compile(
-    r'^(?:"[A-Za-z0-9_:-]+"|[A-Za-z0-9_:-]+)(?:\s*=\s*(?:"[A-Za-z0-9_:\s-]+"|[A-Za-z0-9_:-]+))?$'
+    r'^(?:"[A-Za-z0-9_:-]+"|[A-Za-z0-9_:-]+)(?:[ \t]*=[ \t]*(?:"[A-Za-z0-9_: -]+"|[A-Za-z0-9_:-]+))?$'
 )
 
 

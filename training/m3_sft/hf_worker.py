@@ -100,7 +100,7 @@ class HuggingFaceLoRAWorker:
         if (
             parsed_ollama.scheme not in ("http", "https")
             or not parsed_ollama.hostname
-            or any(c in raw_ollama_url for c in ("\r", "\n", " ", "\t"))
+            or any(c.isspace() or ord(c) < 32 for c in raw_ollama_url)
         ):
             raise ValueError(f"Invalid ollama_url: {raw_ollama_url!r}")
         self.ollama_url = raw_ollama_url
@@ -309,8 +309,8 @@ class HuggingFaceLoRAWorker:
         if ollama is None:
             raise RuntimeError("Ollama CLI was not found; candidate remains saved but undeployed.")
         subprocess.run(
-            [ollama, "create", model_tag, "-f", str(modelfile)],
-            cwd=str(run_dir),
+            [ollama, "create", model_tag, "-f", modelfile.name],
+            cwd=str(run_dir.resolve()),
             check=True,
             capture_output=True,
             text=True,

@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from dataclasses import asdict, is_dataclass
+from dataclasses import asdict, dataclass, is_dataclass
 from pathlib import Path
 from typing import Callable, Optional, Sequence, Union
 
@@ -199,7 +198,7 @@ class GRPOTrainer:
             {
                 "actor_state_dict": self.actor.state_dict(),
                 "optimizer_state_dict": self.optimizer.state_dict(),
-                "config": asdict(cfg) if is_dataclass(cfg) else cfg,
+                "config": asdict(cfg) if is_dataclass(cfg) and not isinstance(cfg, type) else cfg,
             },
             path,
         )

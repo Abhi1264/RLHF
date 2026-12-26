@@ -46,7 +46,7 @@ class _FakeStreamResponse:
         self._chunks = chunks or []
         self.encoding = encoding
 
-    async def aiter_bytes(self):
+    async def aiter_bytes(self, chunk_size=None):
         for chunk in self._chunks:
             yield chunk
 
@@ -81,6 +81,8 @@ class TestSecurityHardening(unittest.TestCase):
             "http://169.254.169.254/latest/meta-data/",
             "http://[::1]:8000/status",
             "http://[::ffff:127.0.0.1]/secret",
+            "http://[64:ff9b::127.0.0.1]/nat64",
+            "http://224.0.0.1/multicast",
             "http://localhost:8000/health",
             "http://service.internal/docs",
             "http://printer.local/docs",
@@ -176,6 +178,7 @@ class TestSecurityHardening(unittest.TestCase):
 
         # Traversal rejected without issuing HTTP request
         self.assertIsNone(asyncio.run(wiki._fetch_summary(mock_client, "../../api/rest_v1/feed")))
+        self.assertIsNone(asyncio.run(wiki._fetch_summary(mock_client, "..\\secret")))
         mock_client.get.assert_not_called()
 
         # Legitimate slash title percent-encodes '/'
@@ -187,8 +190,9 @@ class TestSecurityHardening(unittest.TestCase):
     def test_openstreetmap_overpass_rejects_ql_injection(self):
         osm = OpenStreetMapSource()
         mock_client = AsyncMock()
-        docs = asyncio.run(osm._fetch_overpass(mock_client, 'amenity"];out;node["x', max_results=5))
-        self.assertEqual(docs, [])
+        for bad_tag in ('amenity"];out;node["x', '"amenity"="cafe\nnode[x]"', '"unclosed'):
+            docs = asyncio.run(osm._fetch_overpass(mock_client, bad_tag, max_results=5))
+            self.assertEqual(docs, [])
         mock_client.post.assert_not_called()
 
     def test_all_checkpoints_roundtrip_with_weights_only_true(self):

@@ -259,7 +259,7 @@ class DPOTrainer:
             {
                 "model_state_dict": self.model.state_dict(),
                 "optimizer_state_dict": self.optimizer.state_dict(),
-                "config": asdict(cfg) if is_dataclass(cfg) else cfg,
+                "config": asdict(cfg) if is_dataclass(cfg) and not isinstance(cfg, type) else cfg,
             },
             path,
         )

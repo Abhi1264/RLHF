@@ -295,7 +295,7 @@ class PPOTrainer:
                 "critic_state_dict": self.critic.state_dict(),
                 "actor_optimizer_state_dict": self.actor_optimizer.state_dict(),
                 "critic_optimizer_state_dict": self.critic_optimizer.state_dict(),
-                "config": asdict(cfg) if is_dataclass(cfg) else cfg,
+                "config": asdict(cfg) if is_dataclass(cfg) and not isinstance(cfg, type) else cfg,
             },
             path,
         )

@@ -101,19 +101,22 @@ def canonicalize_url(raw_url: str) -> Optional[str]:
         return None
 
 
+_NAT64_WELL_KNOWN = ipaddress.IPv6Network("64:ff9b::/96")
+
+
 def _is_public_ip(raw_ip: str) -> bool:
     """Return True only for globally routable unicast IP addresses."""
     ip = ipaddress.ip_address(raw_ip.split("%", 1)[0])
-    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
-        ip = ip.ipv4_mapped
-    return ip.is_global and not (
-        ip.is_private
-        or ip.is_loopback
-        or ip.is_link_local
-        or ip.is_multicast
-        or ip.is_reserved
-        or ip.is_unspecified
-    )
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip in _NAT64_WELL_KNOWN:
+            return False
+        if ip.ipv4_mapped is not None:
+            ip = ip.ipv4_mapped
+        elif ip.sixtofour is not None:
+            ip = ip.sixtofour
+        elif ip.teredo is not None:
+            return _is_public_ip(str(ip.teredo[0])) and _is_public_ip(str(ip.teredo[1]))
+    return ip.is_global and not ip.is_multicast
 
 
 def is_safe_public_url(raw_url: str) -> bool:
@@ -139,10 +142,7 @@ def is_safe_public_url(raw_url: str) -> bool:
         port = parsed.port or (443 if scheme == "https" else 80)
         infos = socket.getaddrinfo(hostname, port, type=socket.SOCK_STREAM)
         return bool(infos) and all(_is_public_ip(info[4][0]) for info in infos)
-    except OSError:
-        return False
-    except Exception as e:
-        logger.debug(f"URL safety check rejected '{raw_url}': {e}")
+    except (OSError, ValueError):
         return False
 
 
